@@ -45,7 +45,7 @@ if [ -z "$SCRIPT_DIR" ] || [ ! -f "$SCRIPT_DIR/engine.pin" ] || [ ! -f "$SCRIPT_
   tar -xzf "$TMP/repo.tar.gz" -C "$TMP"
   ENGINE_PIN="$(find "$TMP" -maxdepth 2 -name engine.pin | head -n 1)"
   [ -n "$ENGINE_PIN" ] || { echo "couldn't unpack the dfcode source archive." >&2; exit 1; }
-  DFCODE_VERSION="$VERSION_OVERRIDE" bash "$(dirname "$ENGINE_PIN")/install.sh" "${ORIG_ARGS[@]}"
+  DFCODE_VERSION="$VERSION_OVERRIDE" bash "$(dirname "$ENGINE_PIN")/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
   exit $?
 fi
 
