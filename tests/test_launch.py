@@ -86,5 +86,11 @@ def test_uninstall_yes_removes_home_but_not_regular_opencode(home, monkeypatch):
     fake_regular.mkdir()
     (fake_regular / "opencode.json").write_text("{}")
     monkeypatch.setattr(launch, "stop_bridge", lambda: None)
-    assert launch.main(["uninstall", "--yes"]) == 0
-    assert not home.exists() and fake_regular.exists()
+    if os.name == "nt":
+        spawned = []
+        monkeypatch.setattr(launch.subprocess, "Popen", lambda *a, **k: spawned.append(a))
+        assert launch.main(["uninstall", "--yes"]) == 0
+        assert spawned and fake_regular.exists() and home.exists()
+    else:
+        assert launch.main(["uninstall", "--yes"]) == 0
+        assert not home.exists() and fake_regular.exists()

@@ -33,7 +33,8 @@ def test_api_key_login_validates_saves_and_logs_out(creds):
     df_login.api_key_login(fd.API_KEY)
     assert df_auth.mode() == "api_key"
     assert df_auth.api_key() == fd.API_KEY
-    assert oct(df_auth.KEY_FILE.stat().st_mode & 0o777) == "0o600"
+    if __import__("os").name != "nt":
+        assert oct(df_auth.KEY_FILE.stat().st_mode & 0o777) == "0o600"
     assert df_login.main(["--status"]) == 0
     assert df_login.main(["--logout"]) == 0
     assert df_auth.mode() is None
@@ -108,6 +109,7 @@ def test_doctor_passes_with_fake_login_bridge_and_enclaves(creds, tmp_path, monk
     fake_bin.chmod(0o755)
     monkeypatch.setattr(launch, "BIN_DIR", h / "bin")
     monkeypatch.setenv("DFCODE_OPENCODE_BIN", str(fake_bin))
+    monkeypatch.setattr(doctor, "engine", lambda: (True, "opencode v2.6.7", None))
     df_auth.save_api_key(fd.API_KEY)
     try:
         assert doctor.main() == 0

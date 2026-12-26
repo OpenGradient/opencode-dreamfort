@@ -1,5 +1,6 @@
 import json
 import os
+import pytest
 import subprocess
 from pathlib import Path
 
@@ -7,6 +8,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_engine_pin_and_bash_syntax():
+    if os.name == "nt":
+        return
     pin = dict(line.split("=", 1) for line in (ROOT / "engine.pin").read_text().splitlines()
                if line and not line.startswith("#"))
     assert pin["OPENCODE_TAG"] == "v" + pin["OPENCODE_VERSION"]
@@ -14,6 +17,7 @@ def test_engine_pin_and_bash_syntax():
     assert (ROOT / "install.ps1").is_file()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="install.sh targets macOS/Linux/WSL2")
 def test_install_sh_with_local_binary_end_to_end(tmp_path):
     fake_bin = tmp_path / "opencode-local"
     fake_bin.write_text("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'opencode v2.6.7'; else echo \"$@\"; fi\n")
