@@ -242,6 +242,10 @@ def handler(service):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
+    def handle_error(self, request, client_address):
+        # Clients routinely close an already-finished HTTP connection; not an error.
+        pass
+
     def server_bind(self):   # without looking up its own name, which takes half a minute on some Macs
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
