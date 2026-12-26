@@ -1,0 +1,98 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python 3.11 and deps
+        run: uv sync --python 3.11
+      - name: Run pytest (excluding slow installer re-sync test)
+        run: uv run pytest -q
+
+  e2e-real-opencode:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+      - name: Read pinned opencode version
+        shell: bash
+        run: |
+          source engine.pin
+          echo "OPENCODE_TAG=$OPENCODE_TAG" >> "$GITHUB_ENV"
+      - name: Download pinned opencode binary (SHA-256 verified)
+        shell: bash
+        run: |
+          arch=$(uname -m)
+          if [ "$arch" = "arm64" ] || [ "$arch" = "aarch64" ]; then arch=arm64; else arch=x64; fi
+          os=$(uname -s)
+          if [ "$os" = "Darwin" ]; then asset="opencode-darwin-$arch.zip"; else asset="opencode-linux-$arch.tar.gz"; fi
+          mkdir -p oc-bin
+          base="https://github.com/anomalyco/opencode/releases/download/$OPENCODE_TAG"
+          curl -fsSL "$base/$asset" -o "oc-bin/$asset"
+          curl -fsSL "$base/SHA256SUMS" -o oc-bin/SHA256SUMS
+          (cd oc-bin && (sha256sum -c <(grep "  $asset$" SHA256SUMS) || shasum -a 256 -c <(grep "  $asset$" SHA256SUMS)))
+          if [ "${asset##*.}" = "zip" ]; then unzip -q -o "oc-bin/$asset" -d oc-bin; else tar -xzf "oc-bin/$asset" -C oc-bin; fi
+          chmod +x oc-bin/opencode
+          echo "OC_BIN=$PWD/oc-bin/opencode" >> "$GITHUB_ENV"
+      - name: Install bridge test deps
+        run: uv sync --python 3.11
+      - name: Run real opencode end-to-end test
+        env:
+          DFCODE_TEST_OPENCODE_BIN: ${{ env.OC_BIN }}
+        run: uv run python tests/e2e_opencode.py
+
+  windows-installer-and-e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+      - name: Parse install.ps1 syntax
+        shell: powershell
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+          Write-Host "install.ps1 syntax OK"
+      - name: Run install.ps1 (real opencode download + bridge install)
+        shell: powershell
+        run: |
+          $env:DFCODE_HOME = "$env:USERPROFILE\.dfcode-ci"
+          $env:DFCODE_BIN_DIR = "$env:USERPROFILE\.local\bin-ci"
+          $env:DFCODE_NO_MODIFY_PATH = "1"
+          powershell -ExecutionPolicy Bypass -NoProfile -File .\install.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:USERPROFILE\.local\bin-ci\dfcode.cmd" --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Run real opencode end-to-end against installed copy
+        shell: powershell
+        run: |
+          $env:DFCODE_TEST_INSTALLED_HOME = "$env:USERPROFILE\.dfcode-ci"
+          & "$env:USERPROFILE\.dfcode-ci\venv\Scripts\python.exe" tests\e2e_opencode.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Uninstall cleanly
+        shell: powershell
+        run: |
+          $env:DFCODE_HOME = "$env:USERPROFILE\.dfcode-ci"
+          $env:DFCODE_BIN_DIR = "$env:USERPROFILE\.local\bin-ci"
+          & "$env:USERPROFILE\.local\bin-ci\dfcode.cmd" uninstall --yes

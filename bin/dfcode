@@ -1,0 +1,4 @@
+#!/bin/sh
+# dfcode -- opencode preconfigured for private inference on DreamFort.
+export DFCODE_HOME="__DFCODE_HOME__"
+exec "__PYTHON__" -Es "$DFCODE_HOME/privacy/launch.py" "$@"

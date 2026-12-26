@@ -1,0 +1,20 @@
+[project]
+name = "dfcode-privacy"
+version = "0.1.0"
+description = "dfcode's local privacy stack: the OHTTP bridge to DreamFort's TEE enclaves"
+requires-python = ">=3.11"
+dependencies = [
+    "opengradient-ohttp>=0.1,<0.2",
+    "httpx[socks]>=0.27",
+    "truststore>=0.10",
+    "certifi",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "jsonschema>=4.20",
+]
+
+[tool.uv]
+package = false
