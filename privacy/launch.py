@@ -275,6 +275,19 @@ def engine_env():
     return env
 
 
+NON_TUI_SUBCOMMANDS = {
+    "upgrade", "update", "uninstall", "acp", "api", "auth", "mcp", "models", "stats",
+    "mini", "run", "service", "reload", "machine", "pair", "serve", "session", "debug", "plugin",
+}
+
+
+def engine_args(args):
+    """Run the TUI with a private server so it never hangs on the shared background service port."""
+    if "--standalone" in args or (args and args[0] in NON_TUI_SUBCOMMANDS):
+        return list(args)
+    return ["--standalone", *args]
+
+
 def run_engine(args):
     binary = engine_binary()
     if not binary.exists():
@@ -439,7 +452,7 @@ def main(argv):
     if sys.stderr.isatty() and not args:
         model = str(json.loads((CONFIG_DIR / "opencode.json").read_text(encoding="utf-8")).get("model", "dreamfort"))
         say(f"{model.split('/')[-1]} · sealed to a TEE · {df_auth.label()}")
-    return run_engine(args)
+    return run_engine(engine_args(args))
 
 
 if __name__ == "__main__":

@@ -12,6 +12,9 @@ import launch
 
 @pytest.fixture
 def home(monkeypatch, tmp_path):
+    fake_user_home = tmp_path / "user-home"
+    fake_user_home.mkdir()
+    monkeypatch.setenv("HOME", str(fake_user_home))
     h = tmp_path / "dfhome"
     (h / "privacy").mkdir(parents=True)
     root = Path(launch.__file__).resolve().parent.parent
@@ -79,6 +82,14 @@ def test_engine_env_isolated_from_stock_opencode(home, monkeypatch):
     assert env["OPENCODE_CONFIG_DIR"] == str(home / "config")
     assert env["XDG_DATA_HOME"].startswith(str(home))
     assert "127.0.0.1" in env["NO_PROXY"] and "localhost" in env["NO_PROXY"]
+
+
+def test_engine_args_uses_standalone_only_for_tui():
+    assert launch.engine_args([]) == ["--standalone"]
+    assert launch.engine_args(["-c"]) == ["--standalone", "-c"]
+    assert launch.engine_args(["--standalone"]) == ["--standalone"]
+    assert launch.engine_args(["run", "hi"]) == ["run", "hi"]
+    assert launch.engine_args(["serve", "--service"]) == ["serve", "--service"]
 
 
 def test_uninstall_yes_removes_home_but_not_regular_opencode(home, monkeypatch):
