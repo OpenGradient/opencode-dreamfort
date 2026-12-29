@@ -46,6 +46,7 @@ dfcode — opencode on DreamFort private inference (OHTTP-sealed to attested TEE
     dfcode login --with-api-key read an API key from stdin (for scripts)
   dfcode logout               disconnect this machine
   dfcode status               show login, bridge and binary status (local only)
+  dfcode bridge [--v1]        start the private bridge and print a stock OpenCode config path
   dfcode doctor               check binary, bridge, relay, enclaves and credits
   dfcode usage                estimated spend and credits left
   dfcode budget [DOLLARS|off] hourly spend limit (off by default)
@@ -250,6 +251,35 @@ def write_config(port):
     return path
 
 
+def bridge_config(port, v1=False):
+    template = PRIV / "opencode.template.json"
+    if not template.exists():
+        template = PRIV.parent / "opencode.json"
+    provider = json.loads(template.read_text(encoding="utf-8"))["providers"]["dreamfort"]
+    settings = provider["settings"]
+    settings["baseURL"] = "{file:" + (CONFIG_DIR / "bridge-url").as_posix() + "}"
+    settings["apiKey"] = "{file:" + (CONFIG_DIR / "bridge-token").as_posix() + "}"
+    if v1:
+        provider["npm"] = "@ai-sdk/openai-compatible"
+        provider.pop("package")
+        provider["options"] = {
+            "baseURL": settings["baseURL"],
+            "apiKey": settings["apiKey"],
+            "timeout": settings["headerTimeout"],
+        }
+        provider.pop("settings")
+        for model in provider["models"].values():
+            model["tool_call"] = model.pop("capabilities")["tools"]
+    key = "provider" if v1 else "providers"
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    path = CONFIG_DIR / ("bridge-v1.json" if v1 else "bridge-v2.json")
+    with _Lock():
+        df_auth._write_private(CONFIG_DIR / "bridge-token", df_auth.bridge_token())
+        df_auth._write_private(CONFIG_DIR / "bridge-url", f"http://127.0.0.1:{port}/v1")
+        df_auth._write_private(path, json.dumps({key: {"dreamfort-private": provider}}, indent=2) + "\n")
+    return path
+
+
 def engine_env():
     """Environment for opencode: isolated config, sessions, cache and state; proxies set so localhost bypasses them."""
     env = dict(os.environ)
@@ -307,6 +337,7 @@ def update(args):
     if args and args[0] in ("-h", "--help"):
         print("usage: dfcode update   (re-runs the official installer from OpenGradient/opencode-dreamfort main)")
         return 0
+    bridge_only = (HOME / "bridge-only").is_file()
     if os.name == "nt":
         # Windows locks the running python.exe, so install from a detached PowerShell after we exit.
         script = f"""
@@ -315,7 +346,7 @@ Start-Sleep -Seconds 2
 $tmp = Join-Path $env:TEMP ('dfcode-update-' + [guid]::NewGuid().ToString('N'))
 Invoke-WebRequest -UseBasicParsing '{REPO_ARCHIVE}' -OutFile "$tmp.tar.gz"
 tar -xzf "$tmp.tar.gz" -C $env:TEMP
-& powershell -ExecutionPolicy Bypass -NoProfile -File "$env:TEMP\\opencode-dreamfort-main\\install.ps1"
+& powershell -ExecutionPolicy Bypass -NoProfile -File "$env:TEMP\\opencode-dreamfort-main\\install.ps1"{' -BridgeOnly' if bridge_only else ''}
 Remove-Item -Recurse -Force "$tmp*", "$env:TEMP\\opencode-dreamfort-main" -ErrorAction SilentlyContinue
 """
         with tempfile.NamedTemporaryFile("w", suffix=".ps1", delete=False, encoding="utf-8") as fh:
@@ -335,7 +366,7 @@ Remove-Item -Recurse -Force "$tmp*", "$env:TEMP\\opencode-dreamfort-main" -Error
             tf.extractall(tmp, filter="data")
         script = os.path.join(tmp, "opencode-dreamfort-main", "install.sh")
         os.environ["DFCODE_HOME"] = str(HOME)
-        os.execvp("bash", ["bash", script, *args])
+        os.execvp("bash", ["bash", script, *(["--bridge-only"] if bridge_only else []), *args])
     except Exception as e:
         say(f"couldn't download the update ({type(e).__name__}: {e}); check your connection and try again")
         return 1
@@ -424,6 +455,20 @@ def main(argv):
     if command == "doctor":
         import doctor
         return doctor.main()
+    if command == "bridge":
+        if args[1:] not in ([], ["--v1"]):
+            say("usage: dfcode bridge [--v1]")
+            return 2
+        if df_auth.mode() is None:
+            say("not logged in. Run: dfcode login")
+            return 1
+        leave_proxies()
+        port = ensure_bridge()
+        if port is None:
+            say(bridge_problem(saved_port()))
+            return 1
+        print(bridge_config(port, v1="--v1" in args))
+        return 0
     if command in ("usage", "budget"):
         import spend
         return spend.main(args)

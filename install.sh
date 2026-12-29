@@ -9,6 +9,7 @@
 #
 # Options / env:
 #   --version X.Y.Z          install a specific upstream opencode version (default: engine.pin)
+#   --bridge-only            install dfcode login and bridge without downloading OpenCode
 #   --binary PATH            use a local opencode binary instead of downloading (offline/testing)
 #   --no-modify-path         don't add ~/.local/bin to shell startup files
 #   DFCODE_HOME              install dir (default ~/.dfcode)
@@ -21,12 +22,14 @@ REPO_ARCHIVE="https://codeload.github.com/OpenGradient/opencode-dreamfort/tar.gz
 ORIG_ARGS=("$@")
 VERSION_OVERRIDE="${DFCODE_VERSION:-}"
 BINARY_OVERRIDE=""
+BRIDGE_ONLY=0
 NO_MODIFY_PATH="${DFCODE_NO_MODIFY_PATH:-0}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) [ $# -ge 2 ] || { echo "--version needs a value" >&2; exit 2; }; VERSION_OVERRIDE="$2"; shift 2 ;;
     --binary) [ $# -ge 2 ] || { echo "--binary needs a path" >&2; exit 2; }; BINARY_OVERRIDE="$2"; shift 2 ;;
+    --bridge-only) BRIDGE_ONLY=1; shift ;;
     --no-modify-path) NO_MODIFY_PATH=1; shift ;;
     -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
@@ -223,8 +226,14 @@ with open(dst, "w", encoding="utf-8", newline="\n") as fh:
 PY
   chmod +x "$USER_BIN/dfcode.new"
   mv -f "$USER_BIN/dfcode.new" "$USER_BIN/dfcode"
+  if [ "$BRIDGE_ONLY" = 1 ]; then
+    "$USER_BIN/dfcode" help >> "$LOG"
+    touch "$DFCODE_HOME/bridge-only"
+    return 0
+  fi
   DFCODE_HOME="$DFCODE_HOME" "$PYTHON" -Es -c "import sys; sys.path.insert(0, sys.argv[1]); import launch; launch.write_config(launch.saved_port())" "$PRIV"
   "$USER_BIN/dfcode" --version >> "$LOG" 2>&1
+  rm -f "$DFCODE_HOME/bridge-only"
 }
 
 add_to_path() {
@@ -260,12 +269,16 @@ step "Stopping any previous dfcode bridge" stop_bridge
 step "Copying bridge files" stage_privacy
 step "Installing the privacy bridge (Python dependencies)" sync_bridge
 step "Verifying the bridge" check_privacy
-step "Installing opencode $OPENCODE_VERSION (SHA-256 verified)" install_binary
-step "Installing the dfcode command and default config" write_command
+if [ "$BRIDGE_ONLY" != 1 ]; then
+  step "Installing opencode $OPENCODE_VERSION (SHA-256 verified)" install_binary
+fi
+step "Installing the dfcode command" write_command
 step "Updating PATH if needed" add_to_path
 
 printf '\n'
-if who="$("$USER_BIN/dfcode" login --status 2>/dev/null)"; then
+if [ "$BRIDGE_ONLY" = 1 ]; then
+  printf '  Run dfcode login, then dfcode bridge to prepare your OpenCode config.\n\n'
+elif who="$("$USER_BIN/dfcode" login --status 2>/dev/null)"; then
   printf '  dfcode is ready. %s.\n\n' "$who"
 else
   printf '  dfcode is ready. It asks you to log in the first time you run it.\n\n'

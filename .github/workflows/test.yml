@@ -97,3 +97,13 @@ jobs:
           $env:DFCODE_HOME = "$env:USERPROFILE\.dfcode-ci"
           $env:DFCODE_BIN_DIR = "$env:USERPROFILE\.local\bin-ci"
           & "$env:USERPROFILE\.local\bin-ci\dfcode.cmd" uninstall --yes
+      - name: Install the bridge without an OpenCode binary
+        shell: powershell
+        run: |
+          $env:DFCODE_HOME = "$env:RUNNER_TEMP\dfcode-bridge-ci"
+          $env:DFCODE_BIN_DIR = "$env:RUNNER_TEMP\dfcode-bridge-bin"
+          powershell -ExecutionPolicy Bypass -NoProfile -File .\install.ps1 -BridgeOnly -NoModifyPath
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (Test-Path "$env:DFCODE_HOME\bin\opencode.exe") { throw "Bridge-only install downloaded OpenCode" }
+          & "$env:DFCODE_BIN_DIR\dfcode.cmd" help
+          if ($LASTEXITCODE -ne 0) { exit 1 }

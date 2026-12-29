@@ -41,3 +41,17 @@ def test_install_sh_with_local_binary_end_to_end(tmp_path):
 
     u = subprocess.run([str(shim), "uninstall", "--yes"], capture_output=True, env=env, text=True, timeout=60)
     assert u.returncode == 0 and not shim.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="install.sh targets macOS/Linux/WSL2")
+def test_bridge_only_installer_skips_engine(tmp_path):
+    env = {**os.environ, "DFCODE_HOME": str(tmp_path / "dfcode"),
+           "DFCODE_BIN_DIR": str(tmp_path / "bin")}
+    subprocess.run(
+        ["bash", str(ROOT / "install.sh"), "--bridge-only", "--no-modify-path",
+         "--binary", str(tmp_path / "nonexistent")],
+        env=env, check=True, timeout=300,
+    )
+    assert not (tmp_path / "dfcode" / "bin" / "opencode").exists()
+    assert (tmp_path / "dfcode" / "bridge-only").is_file()
+    subprocess.run([str(tmp_path / "bin" / "dfcode"), "help"], env=env, check=True)
