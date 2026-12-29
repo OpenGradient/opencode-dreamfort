@@ -7,6 +7,7 @@ Modes:
   DFCODE_TEST_INSTALLED_HOME=/path/to/.dfcode /path/to/.dfcode/venv/bin/python tests/e2e_opencode.py
 """
 import http.client
+import json
 import os
 import shutil
 import subprocess
@@ -129,6 +130,34 @@ def main():
         assert not (fake_home / ".config" / "opencode").exists()
         assert not (fake_home / ".local" / "share" / "opencode").exists()
         print("[e2e] isolation from stock opencode verified", flush=True)
+
+        clients = [(binary, [])]
+        if v1_binary := os.environ.get("DFCODE_TEST_OPENCODE_V1_BIN"):
+            clients.append((v1_binary, ["--v1"]))
+        for client, flags in clients:
+            result = subprocess.run(
+                run_prefix + ["bridge", *flags], capture_output=True, env=base_env,
+                text=True, check=True, timeout=30,
+            )
+            config = json.loads(Path(result.stdout.strip()).read_text())
+            client_home = tmp / ("stock-v1" if flags else "stock-v2")
+            config_dir = client_home / ".config" / "opencode"
+            config_dir.mkdir(parents=True, exist_ok=True)
+            if flags:
+                config["permission"] = {"bash": "allow"}
+            (config_dir / "opencode.json").write_text(json.dumps(config))
+            result = subprocess.run(
+                [client, "run", "[[run echo dfcode-private-tool-abc]]",
+                 "-m", "dreamfort-private/deepseek-v4.1-flash-abliterated",
+                 *([] if flags else ["--auto"])],
+                capture_output=True, text=True, cwd=proj,
+                env={**base_env, "HOME": str(client_home), "USERPROFILE": str(client_home)},
+                timeout=180,
+            )
+            assert result.returncode == 0 and "ran: dfcode-private-tool-abc" in result.stdout, (
+                result.stdout, result.stderr
+            )
+            print(f"[e2e] stock OpenCode {'V1' if flags else 'V2'} private tool round-trip ok", flush=True)
         print("\nALL E2E CHECKS PASSED")
         return 0
     finally:

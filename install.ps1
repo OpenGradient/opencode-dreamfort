@@ -8,7 +8,8 @@
 param(
   [string]$Version = $env:DFCODE_VERSION,
   [string]$Binary = "",
-  [switch]$NoModifyPath
+  [switch]$NoModifyPath,
+  [switch]$BridgeOnly
 )
 
 if (-not $PSScriptRoot -or -not (Test-Path "$PSScriptRoot\engine.pin")) {
@@ -35,6 +36,7 @@ if (-not $PSScriptRoot -or -not (Test-Path "$PSScriptRoot\engine.pin")) {
     $argsList = @("-ExecutionPolicy", "Bypass", "-NoProfile", "-File", "$src\install.ps1")
     if ($Version) { $argsList += @("-Version", $Version) }
     if ($Binary) { $argsList += @("-Binary", $Binary) }
+    if ($BridgeOnly) { $argsList += "-BridgeOnly" }
     if ($NoModifyPath -or $env:DFCODE_NO_MODIFY_PATH -eq "1") { $argsList += "-NoModifyPath" }
     & powershell @argsList
     if ($LASTEXITCODE -ne 0) { throw "dfcode was not installed; the reason is above." }
@@ -127,6 +129,7 @@ try {
   & $Py -Es -c "import sys; sys.path.insert(0, sys.argv[1]); import bridge, launch, df_login, doctor, spend" $Priv
   Check "bridge import check"
 
+  if (-not $BridgeOnly) {
   Say "Installing opencode $Tag (SHA-256 verified)"
   New-Item -ItemType Directory -Force -Path $AppBin | Out-Null
   $dest = "$AppBin\opencode.exe"
@@ -163,15 +166,25 @@ try {
     }
   }
   & $dest --version | Out-Null
+  Check "opencode --version"
+  }
 
   Say "Installing the dfcode command and default config"
   New-Item -ItemType Directory -Force -Path $UserBin | Out-Null
   $homeForCmd = if ($HomeDir -eq "$env:USERPROFILE\.dfcode") { "%USERPROFILE%\.dfcode" } else { $HomeDir }
   $cmd = "@echo off`r`nset `"DFCODE_HOME=$homeForCmd`"`r`n`"%DFCODE_HOME%\venv\Scripts\python.exe`" -Es `"%DFCODE_HOME%\privacy\launch.py`" %*`r`nexit /b %ERRORLEVEL%`r`n"
   Write-Text "$UserBin\dfcode.cmd" $cmd
-  & $Py -Es -c "import sys; sys.path.insert(0, sys.argv[1]); import launch; launch.write_config(launch.saved_port())" $Priv
-  & "$UserBin\dfcode.cmd" --version | Out-Null
-  Check "dfcode --version"
+  if ($BridgeOnly) {
+    & "$UserBin\dfcode.cmd" help | Out-Null
+    Check "dfcode help"
+    New-Item -ItemType File -Force -Path "$HomeDir\bridge-only" | Out-Null
+  } else {
+    & $Py -Es -c "import sys; sys.path.insert(0, sys.argv[1]); import launch; launch.write_config(launch.saved_port())" $Priv
+    Check "dfcode config"
+    & "$UserBin\dfcode.cmd" --version | Out-Null
+    Check "dfcode --version"
+    Remove-Item "$HomeDir\bridge-only" -ErrorAction SilentlyContinue
+  }
 
   $env:Path = "$UserBin;$env:Path"
   if (-not $NoModifyPath -and $env:DFCODE_NO_MODIFY_PATH -ne "1") {
@@ -184,7 +197,8 @@ try {
 
   Write-Host ""
   $who = (& "$UserBin\dfcode.cmd" login --status)
-  if ($LASTEXITCODE -eq 0) { Write-Host "  dfcode is ready. $who." -ForegroundColor Green }
+  if ($BridgeOnly) { Write-Host "  Run dfcode login, then dfcode bridge to prepare your OpenCode config." -ForegroundColor Green }
+  elseif ($LASTEXITCODE -eq 0) { Write-Host "  dfcode is ready. $who." -ForegroundColor Green }
   else { Write-Host "  dfcode is ready. It asks you to log in the first time you run it." -ForegroundColor Green }
   Write-Host "`n    dfcode`n"
 } finally {

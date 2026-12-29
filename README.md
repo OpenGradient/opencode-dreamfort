@@ -1,8 +1,37 @@
-# dfcode — opencode on DreamFort private inference
+# DreamFort for OpenCode
 
-**opencode, preconfigured out of the box to run on DreamFort's private, TEE-attested models.** One command installs everything; the first run asks how you want to log in. A normal `opencode` install on the same machine is never touched.
+## Use your existing OpenCode
 
-## Install
+### Hosted API
+
+1. Run `opencode --version` and open the matching config snippet for [OpenCode V1](config/hosted-v1.json) or [OpenCode V2](config/hosted-v2.json).
+2. Merge the `dreamfort` entry into your existing `provider` (V1) or `providers` (V2) in your OpenCode config. If you have no config yet, you can save the snippet as your global `opencode.json`.
+3. Create a developer key at [api.dreamfort.ai/api-keys](https://api.dreamfort.ai/api-keys), add developer credits, and set `DREAMFORT_API_KEY` in the environment that launches OpenCode. Keep the key in your shell or secret manager.
+4. Restart OpenCode and choose **DreamFort (Hosted)** in `/models`, or use `opencode run -m dreamfort/deepseek-v4.1-flash-abliterated "Explain this repository"`.
+
+Inference runs in a TEE. The HTTPS API server can read your prompts, code context, tool results and replies. The hosted endpoint uses developer API keys and credits.
+
+### Private local bridge
+
+Install only the bridge on macOS, Linux or WSL2:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/OpenGradient/opencode-dreamfort/main/install.sh | bash -s -- --bridge-only
+```
+
+On Windows PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/OpenGradient/opencode-dreamfort/main/install.ps1))) -BridgeOnly
+```
+
+Run `dfcode login` with your DreamFort account or API key, then run `dfcode bridge` (`dfcode bridge --v1` for OpenCode V1). It starts the bridge and prints a config path. Merge the generated `dreamfort-private` entry into your OpenCode config and restart OpenCode. Select **DreamFort (Private TEE)**, or run `opencode run -m dreamfort-private/deepseek-v4.1-flash-abliterated "Explain this repository"`.
+
+After a reboot, run `dfcode bridge` again before launching OpenCode. The generated entry reads the local endpoint and bridge credential from files under `~/.dfcode`. Run the bridge on the machine where OpenCode's server runs. The bridge encrypts requests locally and releases replies only after signature verification.
+
+## Install the bundled dfcode edition
+
+Use the bundled edition for a separate, preconfigured OpenCode profile.
 
 **macOS, Linux, WSL2** (needs `curl` and `tar`):
 

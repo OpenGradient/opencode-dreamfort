@@ -1,0 +1,20 @@
+{
+  "providers": {
+    "dreamfort": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "name": "DreamFort (Hosted)",
+      "env": ["DREAMFORT_API_KEY"],
+      "settings": {
+        "baseURL": "https://chat-api.memchat.io/api/v1/developer",
+        "headerTimeout": 900000
+      },
+      "models": {
+        "deepseek-v4.1-flash-abliterated": {
+          "name": "DeepSeek V4.1 Flash Abliterated",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 1048576, "output": 32768 }
+        }
+      }
+    }
+  }
+}
